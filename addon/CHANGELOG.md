@@ -1,3 +1,7 @@
+# v0.14.5-eg4-18kpv
+
+- Recover on every unanswered poll on a silent connection, including after a recent startup read.
+
 # v0.14.4-eg4-18kpv
 
 - Add optional per-inverter telemetry polling and recovery for silent connections.

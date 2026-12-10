@@ -122,7 +122,7 @@ async fn startup_probe_tries_a_small_read_after_a_short_reply() {
 #[tokio::test]
 async fn missed_poll_reopens_only_the_silent_inverter_connection() {
     let (config, mut silent, healthy) = two_inverters();
-    silent.telemetry_poll_interval = Some(1);
+    silent.telemetry_poll_interval = Some(4);
     config.set_inverters(vec![silent.clone(), healthy.clone()]);
     let channels = Channels::new();
     for inverter in [&silent, &healthy] {
@@ -140,6 +140,10 @@ async fn missed_poll_reopens_only_the_silent_inverter_connection() {
     let coordinator = Coordinator::new(config, channels.clone());
     let mut outgoing = channels.to_inverter.subscribe();
     let assertions = async {
+        // Model a sample received by a probe after the previous scheduled poll.
+        // The new poll should still reconnect if its own request gets no reply.
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        channels.inverter_status.packet_received(silent.datalog(), true);
         let Packet::TranslatedData(request) =
             unwrap_inverter_channeldata_packet(outgoing.recv().await.unwrap())
         else {
@@ -159,7 +163,7 @@ async fn missed_poll_reopens_only_the_silent_inverter_connection() {
         );
     };
     let (result, assertions) = tokio::join!(coordinator.start(), async {
-        let result = timeout(Duration::from_secs(7), assertions).await;
+        let result = timeout(Duration::from_secs(9), assertions).await;
         coordinator.stop();
         result
     });

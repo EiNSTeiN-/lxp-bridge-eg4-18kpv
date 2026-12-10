@@ -56,7 +56,7 @@ impl Coordinator {
                     let start = tokio::time::Instant::now() + period;
                     let mut timer = tokio::time::interval_at(start, period);
                     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                    (timer, seconds)
+                    timer
                 });
                 // Preserve command order and read/modify/write operations per inverter.
                 loop {
@@ -67,15 +67,14 @@ impl Coordinator {
                                 error!("inverter {} command failed: {error:#}", inverter.datalog());
                             }
                         }
-                        seconds = async {
+                        _ = async {
                             match &mut poll {
-                                Some((timer, seconds)) => {
+                                Some(timer) => {
                                     timer.tick().await;
-                                    *seconds
                                 }
                                 None => std::future::pending().await,
                             }
-                        } => self.poll_telemetry(&inverter, seconds).await,
+                        } => self.poll_telemetry(&inverter).await,
                     }
                 }
             });
@@ -636,7 +635,7 @@ impl Coordinator {
         }
     }
 
-    async fn poll_telemetry(&self, inverter: &config::Inverter, interval: u32) {
+    async fn poll_telemetry(&self, inverter: &config::Inverter) {
         let datalog = inverter.datalog();
         let statuses = &self.channels.inverter_status;
         let before = statuses.snapshot();
@@ -671,15 +670,8 @@ impl Coordinator {
         {
             return;
         }
-        let recent_telemetry = current
-            .last_input_received_at
-            .as_deref()
-            .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
-            .is_some_and(|time| chrono::Utc::now().timestamp() - time.timestamp() < i64::from(interval));
-        if !recent_telemetry {
-            info!("inverter {datalog}: reopening silent connection after a missed telemetry poll");
-            let _ = self.channels.to_inverter.send(lxp::inverter::ChannelData::Disconnect(datalog));
-        }
+        info!("inverter {datalog}: reopening silent connection after a missed telemetry poll");
+        let _ = self.channels.to_inverter.send(lxp::inverter::ChannelData::Disconnect(datalog));
     }
 
     async fn probe_input_registers(

@@ -94,9 +94,9 @@ telemetry frames advance `last_input_received_at`.
 Set `telemetry_poll_interval: 120` on an inverter to request its telemetry
 every 120 seconds. Omit the option or set it to `0` to use the default,
 passive mode. Polling also reads telemetry immediately on each connection.
-When a poll gets no reply, the bridge opens a new connection to that inverter
-if the connection stayed silent and the last telemetry is at least one poll
-interval old. The fixed schedule skips missed ticks.
+When a poll fails and the connection stays silent throughout the request, the
+bridge opens a new connection to that inverter. The fixed schedule skips missed
+ticks.
 
 ### Encrypted EG4 dongles
 

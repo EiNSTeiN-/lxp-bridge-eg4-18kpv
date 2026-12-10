@@ -1,3 +1,7 @@
+# v0.14.5-eg4-18kpv
+
+- Base reconnects on silence during the current poll so the preceding reconnect's startup read cannot delay recovery by another poll interval.
+
 # v0.14.4-eg4-18kpv
 
 - Add optional per-inverter telemetry polling. An unanswered poll can reopen a silent connection when its telemetry has gone stale.
