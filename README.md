@@ -83,6 +83,14 @@ existing availability topic. This requires MQTT and Home Assistant discovery to
 be enabled for automatic sensor creation; the JSON status topic is also published
 when discovery is disabled.
 
+Set `probe_telemetry_on_connect: true` on an inverter to request a full
+input-register block as soon as its connection opens. This option defaults to
+off. A valid response is processed as normal telemetry. If the full read fails,
+the bridge tries one register to distinguish a failed bulk read from a connection
+that cannot return even a small input reply. Each read has a three-second timeout.
+Results appear in the bridge log. The probe does not change inverter settings,
+and a single-register reply does not refresh `last_input_received_at`.
+
 ### Encrypted EG4 dongles
 
 For dongles listed as **E Wi-Fi ENC**, set `tls: true` on that inverter entry.

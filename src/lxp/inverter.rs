@@ -294,7 +294,7 @@ impl Inverter {
 
     fn handle_incoming_packet(&self, packet: Packet) -> Result<()> {
         let is_input = matches!(&packet, Packet::TranslatedData(td)
-            if td.device_function == lxp::packet::DeviceFunction::ReadInput);
+            if td.device_function == lxp::packet::DeviceFunction::ReadInput && td.read_input().is_ok());
         self.channels
             .inverter_status
             .packet_received(self.datalog, is_input);

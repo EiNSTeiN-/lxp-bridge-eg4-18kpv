@@ -41,6 +41,84 @@ async fn next_message(receiver: &mut broadcast::Receiver<mqtt::ChannelData>) -> 
     }
 }
 
+async fn startup_probe(complete_reply: bool) {
+    let (config, mut inverter, healthy) = two_inverters();
+    inverter.probe_telemetry_on_connect = Some(true);
+    config.set_inverters(vec![inverter.clone(), healthy]);
+    let channels = Channels::new();
+    let coordinator = Coordinator::new(config, channels.clone());
+    let mut outgoing = channels.to_inverter.subscribe();
+    let mut mqtt = channels.to_mqtt.subscribe();
+    let assertions = async {
+        channels
+            .from_inverter
+            .send(InverterData::Connected(inverter.datalog()))
+            .unwrap();
+        let Packet::TranslatedData(input) =
+            unwrap_inverter_channeldata_packet(outgoing.recv().await.unwrap())
+        else {
+            panic!("expected a translated input request");
+        };
+        assert_eq!(input.datalog(), inverter.datalog());
+        assert_eq!(input.device_function, DeviceFunction::ReadInput);
+        assert_eq!(input.register, 0);
+        assert_eq!(input.values, 127_u16.to_le_bytes());
+        let mut reply = input;
+        reply.values = vec![0; if complete_reply { 254 } else { 2 }];
+        channels
+            .from_inverter
+            .send(InverterData::Packet(Packet::TranslatedData(reply)))
+            .unwrap();
+        if !complete_reply {
+            let Packet::TranslatedData(mut input) =
+                unwrap_inverter_channeldata_packet(outgoing.recv().await.unwrap())
+            else {
+                panic!("expected a translated fallback request");
+            };
+            assert_eq!(input.device_function, DeviceFunction::ReadInput);
+            assert_eq!(input.register, 1);
+            assert_eq!(input.values, 1_u16.to_le_bytes());
+            input.values = vec![0; 2];
+            channels
+                .from_inverter
+                .send(InverterData::Packet(Packet::TranslatedData(input)))
+                .unwrap();
+        } else {
+            let topic = format!("{}/input/p_pv/parsed", inverter.datalog());
+            loop {
+                let message = next_message(&mut mqtt).await;
+                if message.topic == topic {
+                    assert_eq!(message.payload, "0");
+                    break;
+                }
+            }
+        }
+        let Packet::TranslatedData(holding) =
+            unwrap_inverter_channeldata_packet(outgoing.recv().await.unwrap())
+        else {
+            panic!("expected a translated holding request");
+        };
+        assert_eq!(holding.device_function, DeviceFunction::ReadHold);
+    };
+    let (result, assertions) = tokio::join!(coordinator.start(), async {
+        let result = timeout(Duration::from_secs(1), assertions).await;
+        coordinator.stop();
+        result
+    });
+    result.unwrap();
+    assertions.unwrap();
+}
+
+#[tokio::test]
+async fn startup_probe_publishes_complete_telemetry_before_holding_reads() {
+    startup_probe(true).await;
+}
+
+#[tokio::test]
+async fn startup_probe_tries_a_small_read_after_a_short_reply() {
+    startup_probe(false).await;
+}
+
 #[tokio::test]
 async fn initialization_wait_does_not_block_other_inverter_telemetry() {
     let (config, slow, healthy) = two_inverters();

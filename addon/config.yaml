@@ -1,5 +1,5 @@
 name: lxp-bridge-eg4-18kpv
-version: v0.14.2-eg4-18kpv
+version: v0.14.3-eg4-18kpv
 slug: lxp-bridge-eg4-18kpv
 description: Allows local communication with EG4 18kPV inverters and bridges it to MQTT
 arch:
@@ -49,6 +49,7 @@ schema:
     tls: bool?
     heartbeats: bool
     publish_holdings_on_connect: bool
+    probe_telemetry_on_connect: bool?
   databases:
   - enabled: bool
     url: url

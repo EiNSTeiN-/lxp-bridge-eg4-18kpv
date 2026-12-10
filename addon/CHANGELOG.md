@@ -1,3 +1,8 @@
+# v0.14.3-eg4-18kpv
+
+- Add an optional read-only telemetry probe immediately after connecting.
+- Keep single-register diagnostic replies from refreshing telemetry age.
+
 # v0.14.2-eg4-18kpv
 
 - Isolate inverter initialization and command processing so an unreachable inverter cannot stall healthy peers.

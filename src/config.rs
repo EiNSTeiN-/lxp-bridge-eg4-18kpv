@@ -37,6 +37,7 @@ pub struct Inverter {
     pub heartbeats: Option<bool>,
     pub publish_holdings_on_connect: Option<bool>,
     pub read_timeout: Option<u64>,
+    pub probe_telemetry_on_connect: Option<bool>,
 }
 impl Inverter {
     pub fn enabled(&self) -> bool {
@@ -73,6 +74,10 @@ impl Inverter {
 
     pub fn read_timeout(&self) -> u64 {
         self.read_timeout.unwrap_or(900) // 15 minutes
+    }
+
+    pub fn probe_telemetry_on_connect(&self) -> bool {
+        self.probe_telemetry_on_connect == Some(true)
     }
 } // }}}
 

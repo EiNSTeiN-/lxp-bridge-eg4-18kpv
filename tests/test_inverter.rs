@@ -23,6 +23,7 @@ async fn serials_fixed_in_outgoing_packets() {
         heartbeats: None,
         publish_holdings_on_connect: None,
         read_timeout: None,
+        probe_telemetry_on_connect: None,
     };
     let channels = Channels::new();
     let inverter = lxp::inverter::Inverter::new(config, &inverter, channels.clone());
@@ -114,6 +115,7 @@ async fn test_replies_to_heartbeats() {
         heartbeats: Some(true),
         publish_holdings_on_connect: None,
         read_timeout: None,
+        probe_telemetry_on_connect: None,
     };
     let channels = Channels::new();
     let inverter = lxp::inverter::Inverter::new(config, &inverter, channels.clone());

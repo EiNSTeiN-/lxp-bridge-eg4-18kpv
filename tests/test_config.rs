@@ -98,6 +98,7 @@ fn enabled_inverters() {
             heartbeats: None,
             publish_holdings_on_connect: None,
             read_timeout: None,
+            probe_telemetry_on_connect: None,
         },
         config::Inverter {
             enabled: true,
@@ -109,6 +110,7 @@ fn enabled_inverters() {
             heartbeats: None,
             publish_holdings_on_connect: None,
             read_timeout: None,
+            probe_telemetry_on_connect: None,
         },
     ]);
 
@@ -130,6 +132,7 @@ fn inverters_for_message() {
             heartbeats: None,
             publish_holdings_on_connect: None,
             read_timeout: None,
+            probe_telemetry_on_connect: None,
         },
         config::Inverter {
             enabled: false,
@@ -141,6 +144,7 @@ fn inverters_for_message() {
             heartbeats: None,
             publish_holdings_on_connect: None,
             read_timeout: None,
+            probe_telemetry_on_connect: None,
         },
     ]);
 

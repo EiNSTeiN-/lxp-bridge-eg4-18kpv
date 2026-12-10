@@ -25,6 +25,7 @@ impl Factory {
             heartbeats: None,
             publish_holdings_on_connect: None,
             read_timeout: None,
+            probe_telemetry_on_connect: None,
         }
     }
 

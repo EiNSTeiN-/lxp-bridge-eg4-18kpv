@@ -8,6 +8,7 @@ use futures::{
     FutureExt, StreamExt,
 };
 use lxp::packet::{DeviceFunction, TcpFunction};
+use std::time::Duration;
 
 #[derive(Eq, PartialEq, Debug, Clone)]
 pub enum ChannelData {
@@ -555,6 +556,10 @@ impl Coordinator {
             None => bail!("Unknown inverter connected: {}", datalog),
         };
 
+        if inverter.probe_telemetry_on_connect() {
+            self.probe_telemetry(&inverter).await;
+        }
+
         if !inverter.publish_holdings_on_connect() {
             return Ok(());
         }
@@ -598,6 +603,49 @@ impl Coordinator {
             .await?;
         }
 
+        Ok(())
+    }
+
+    async fn probe_telemetry(&self, inverter: &config::Inverter) {
+        let datalog = inverter.datalog();
+        match self.probe_input_registers(inverter, 0, 127).await {
+            Ok(()) => info!("inverter {datalog}: startup telemetry probe received a full live data block"),
+            Err(error) => {
+                warn!("inverter {datalog}: startup telemetry probe failed: {error:#}");
+                // A different start register prevents a delayed reply to the full read
+                // from being mistaken for the single-register diagnostic reply.
+                match self.probe_input_registers(inverter, 1, 1).await {
+                    Ok(()) => info!("inverter {datalog}: startup single-register input probe succeeded"),
+                    Err(error) => warn!("inverter {datalog}: startup single-register input probe failed: {error:#}"),
+                }
+            }
+        }
+    }
+
+    async fn probe_input_registers(
+        &self,
+        inverter: &config::Inverter,
+        register: u16,
+        count: u16,
+    ) -> Result<()> {
+        let read = commands::read_inputs::ReadInputs::new(
+            self.channels.clone(),
+            inverter.clone(),
+            register,
+            count,
+        );
+        let reply = tokio::time::timeout(Duration::from_secs(3), read.run())
+            .await
+            .map_err(|_| anyhow!("no reply within 3 seconds"))??;
+        let Packet::TranslatedData(reply) = reply else {
+            bail!("unexpected input reply");
+        };
+        if reply.values.len() != usize::from(count) * 2 {
+            bail!("expected {count} input registers, got {} bytes", reply.values.len());
+        }
+        if count == 127 {
+            reply.read_input()?;
+        }
         Ok(())
     }
 
