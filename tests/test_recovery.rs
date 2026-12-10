@@ -120,6 +120,54 @@ async fn startup_probe_tries_a_small_read_after_a_short_reply() {
 }
 
 #[tokio::test]
+async fn missed_poll_reopens_only_the_silent_inverter_connection() {
+    let (config, mut silent, healthy) = two_inverters();
+    silent.telemetry_poll_interval = Some(1);
+    config.set_inverters(vec![silent.clone(), healthy.clone()]);
+    let channels = Channels::new();
+    for inverter in [&silent, &healthy] {
+        let statuses = &channels.inverter_status;
+        statuses.register(inverter);
+        statuses.connecting(inverter.datalog());
+        statuses.connected(inverter.datalog());
+        statuses.initialization(
+            inverter.datalog(),
+            1,
+            lxp::status::InitializationState::Ready,
+            None,
+        );
+    }
+    let coordinator = Coordinator::new(config, channels.clone());
+    let mut outgoing = channels.to_inverter.subscribe();
+    let assertions = async {
+        let Packet::TranslatedData(request) =
+            unwrap_inverter_channeldata_packet(outgoing.recv().await.unwrap())
+        else {
+            panic!("expected a translated telemetry request");
+        };
+        assert_eq!(request.datalog(), silent.datalog());
+        assert_eq!(request.device_function, DeviceFunction::ReadInput);
+        assert_eq!(request.values, 127_u16.to_le_bytes());
+        // Leave the request unanswered but the connection state connected.
+        assert_eq!(
+            outgoing.recv().await.unwrap(),
+            InverterData::Disconnect(silent.datalog())
+        );
+        assert_eq!(
+            channels.inverter_status.snapshot()[&healthy.datalog()].state,
+            lxp::status::ConnectionState::Connected
+        );
+    };
+    let (result, assertions) = tokio::join!(coordinator.start(), async {
+        let result = timeout(Duration::from_secs(7), assertions).await;
+        coordinator.stop();
+        result
+    });
+    result.unwrap();
+    assertions.unwrap();
+}
+
+#[tokio::test]
 async fn initialization_wait_does_not_block_other_inverter_telemetry() {
     let (config, slow, healthy) = two_inverters();
     let channels = Channels::new();

@@ -38,6 +38,7 @@ pub struct Inverter {
     pub publish_holdings_on_connect: Option<bool>,
     pub read_timeout: Option<u64>,
     pub probe_telemetry_on_connect: Option<bool>,
+    pub telemetry_poll_interval: Option<u32>,
 }
 impl Inverter {
     pub fn enabled(&self) -> bool {
@@ -78,6 +79,10 @@ impl Inverter {
 
     pub fn probe_telemetry_on_connect(&self) -> bool {
         self.probe_telemetry_on_connect == Some(true)
+    }
+
+    pub fn telemetry_poll_interval(&self) -> Option<u32> {
+        self.telemetry_poll_interval.filter(|&seconds| seconds > 0)
     }
 } // }}}
 

@@ -8,6 +8,7 @@ use futures::{
     FutureExt, StreamExt,
 };
 use lxp::packet::{DeviceFunction, TcpFunction};
+use lxp::status::{ConnectionState, InitializationState};
 use std::time::Duration;
 
 #[derive(Eq, PartialEq, Debug, Clone)]
@@ -50,17 +51,31 @@ impl Coordinator {
             let (sender, mut commands) = tokio::sync::mpsc::channel::<mqtt::Message>(64);
             queues.insert(inverter.datalog(), sender);
             workers.push(async move {
+                let mut poll = inverter.telemetry_poll_interval().map(|seconds| {
+                    let period = Duration::from_secs(u64::from(seconds));
+                    let start = tokio::time::Instant::now() + period;
+                    let mut timer = tokio::time::interval_at(start, period);
+                    timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    (timer, seconds)
+                });
                 // Preserve command order and read/modify/write operations per inverter.
-                while let Some(message) = commands.recv().await {
-                    if let Err(error) = self
-                        .process_message_for_inverter(message, inverter.clone())
-                        .await
-                    {
-                        error!(
-                            "inverter {} command failed: {:#}",
-                            inverter.datalog(),
-                            error
-                        );
+                loop {
+                    tokio::select! {
+                        message = commands.recv() => {
+                            let Some(message) = message else { break };
+                            if let Err(error) = self.process_message_for_inverter(message, inverter.clone()).await {
+                                error!("inverter {} command failed: {error:#}", inverter.datalog());
+                            }
+                        }
+                        seconds = async {
+                            match &mut poll {
+                                Some((timer, seconds)) => {
+                                    timer.tick().await;
+                                    *seconds
+                                }
+                                None => std::future::pending().await,
+                            }
+                        } => self.poll_telemetry(&inverter, seconds).await,
                     }
                 }
             });
@@ -413,7 +428,6 @@ impl Coordinator {
                         pending.insert(serial, handle);
                         initializers.push(async move {
                             let initialize = async {
-                                use lxp::status::InitializationState;
                                 let statuses = &self.channels.inverter_status;
                                 let attempt = statuses.snapshot().get(&serial).map_or(0, |status| status.connection_attempts);
                                 statuses.initialization(serial, attempt, InitializationState::Reading, None);
@@ -556,7 +570,7 @@ impl Coordinator {
             None => bail!("Unknown inverter connected: {}", datalog),
         };
 
-        if inverter.probe_telemetry_on_connect() {
+        if inverter.probe_telemetry_on_connect() || inverter.telemetry_poll_interval().is_some() {
             self.probe_telemetry(&inverter).await;
         }
 
@@ -619,6 +633,52 @@ impl Coordinator {
                     Err(error) => warn!("inverter {datalog}: startup single-register input probe failed: {error:#}"),
                 }
             }
+        }
+    }
+
+    async fn poll_telemetry(&self, inverter: &config::Inverter, interval: u32) {
+        let datalog = inverter.datalog();
+        let statuses = &self.channels.inverter_status;
+        let before = statuses.snapshot();
+        let Some(connection) = before.get(&datalog) else {
+            return;
+        };
+        if connection.state != ConnectionState::Connected
+            || matches!(
+                connection.initialization,
+                InitializationState::Pending | InitializationState::Reading
+            )
+        {
+            return;
+        }
+
+        match self.probe_input_registers(inverter, 0, 127).await {
+            Ok(()) => {
+                info!("inverter {datalog}: periodic telemetry poll received a full live data block");
+                return;
+            }
+            Err(error) => warn!("inverter {datalog}: periodic telemetry poll failed: {error:#}"),
+        }
+
+        let after = statuses.snapshot();
+        let Some(current) = after.get(&datalog) else {
+            return;
+        };
+        // A replacement connection or a received packet means the socket is making progress.
+        if current.state != ConnectionState::Connected
+            || current.connection_attempts != connection.connection_attempts
+            || current.last_packet_received_at != connection.last_packet_received_at
+        {
+            return;
+        }
+        let recent_telemetry = current
+            .last_input_received_at
+            .as_deref()
+            .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
+            .is_some_and(|time| chrono::Utc::now().timestamp() - time.timestamp() < i64::from(interval));
+        if !recent_telemetry {
+            info!("inverter {datalog}: reopening silent connection after a missed telemetry poll");
+            let _ = self.channels.to_inverter.send(lxp::inverter::ChannelData::Disconnect(datalog));
         }
     }
 

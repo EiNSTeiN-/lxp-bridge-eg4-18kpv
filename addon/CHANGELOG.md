@@ -1,3 +1,7 @@
+# v0.14.4-eg4-18kpv
+
+- Add optional per-inverter telemetry polling and recovery for silent connections.
+
 # v0.14.3-eg4-18kpv
 
 - Add an optional read-only telemetry probe immediately after connecting.

@@ -173,6 +173,59 @@ async fn tls_psk_roundtrip_and_shutdown() {
     roundtrip(true).await;
 }
 
+async fn assert_socket_loss_is_reported(silent: bool, expected_error: &str) {
+    use lxp::inverter::ChannelData;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut entry = Factory::inverter();
+    entry.host = "127.0.0.1".into();
+    entry.port = listener.local_addr().unwrap().port();
+    entry.read_timeout = Some(1);
+    let config = Factory::example_config_wrapped();
+    config.set_inverters(vec![entry.clone()]);
+    let channels = Channels::new();
+    let mut incoming = channels.from_inverter.subscribe();
+    let inverter = Inverter::new(config, &entry, channels.clone());
+    let peer = async {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        if silent {
+            assert_eq!(stream.read(&mut [0]).await.unwrap(), 0);
+        }
+    };
+    let assertions = async {
+        assert_eq!(
+            incoming.recv().await.unwrap(),
+            ChannelData::Connected(entry.datalog())
+        );
+        assert_eq!(
+            incoming.recv().await.unwrap(),
+            ChannelData::Disconnect(entry.datalog())
+        );
+        let status = channels.inverter_status.snapshot();
+        assert_eq!(
+            status[&entry.datalog()].last_error.as_deref(),
+            Some(expected_error)
+        );
+        inverter.stop();
+    };
+    let (result, (), ()) = tokio::time::timeout(Duration::from_secs(4), async {
+        tokio::join!(inverter.start(), peer, assertions)
+    })
+    .await
+    .unwrap();
+    result.unwrap();
+}
+
+#[tokio::test]
+async fn peer_close_is_detected_without_waiting_for_the_read_timeout() {
+    assert_socket_loss_is_reported(false, "lost connection").await;
+}
+
+#[tokio::test]
+async fn open_but_silent_socket_is_detected_by_the_read_timeout() {
+    assert_socket_loss_is_reported(true, "no data for 1 seconds").await;
+}
+
 #[tokio::test]
 async fn incorrect_dongle_serial_rejects_tls_without_connected_event() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

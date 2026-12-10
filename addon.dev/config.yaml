@@ -1,5 +1,5 @@
 name: lxp-bridge-eg4-18kpv (dev version)
-version: v0.14.3-eg4-18kpv
+version: v0.14.4-eg4-18kpv
 slug: lxp-bridge-eg4-18kpv-dev
 description: Allows local communication with Luxpower inverters and bridges it to MQTT
 arch:
@@ -53,6 +53,7 @@ schema:
     heartbeats: bool
     publish_holdings_on_connect: bool
     probe_telemetry_on_connect: bool?
+    telemetry_poll_interval: int(0,4294967295)?
   databases:
   - enabled: bool
     url: url

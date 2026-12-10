@@ -1,3 +1,7 @@
+# v0.14.4-eg4-18kpv
+
+- Add optional per-inverter telemetry polling. An unanswered poll can reopen a silent connection when its telemetry has gone stale.
+
 # v0.14.3-eg4-18kpv
 
 - Add an opt-in, read-only startup telemetry probe per inverter. It requests a full live data block immediately after connecting and tests a single input register if that read fails.

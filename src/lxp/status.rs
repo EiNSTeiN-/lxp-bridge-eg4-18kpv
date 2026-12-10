@@ -58,7 +58,11 @@ impl InverterStatus {
             last_disconnected_at: None,
             last_packet_received_at: None,
             last_input_received_at: None,
-            initialization: if inverter.enabled() && inverter.publish_holdings_on_connect() {
+            initialization: if inverter.enabled()
+                && (inverter.publish_holdings_on_connect()
+                    || inverter.probe_telemetry_on_connect()
+                    || inverter.telemetry_poll_interval().is_some())
+            {
                 InitializationState::Pending
             } else {
                 InitializationState::NotRequested
