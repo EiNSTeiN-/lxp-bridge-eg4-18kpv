@@ -88,8 +88,8 @@ input-register block as soon as its connection opens. This option defaults to
 off. A valid response is processed as normal telemetry. If the full read fails,
 the bridge tries one register to distinguish a failed bulk read from a connection
 that cannot return even a small input reply. Each read has a three-second timeout.
-Results appear in the bridge log. The probe does not change inverter settings,
-and a single-register reply does not refresh `last_input_received_at`.
+Results appear in the bridge log. The probe reads input registers, and supported
+telemetry frames advance `last_input_received_at`.
 
 ### Encrypted EG4 dongles
 

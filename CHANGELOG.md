@@ -1,7 +1,7 @@
 # v0.14.3-eg4-18kpv
 
 - Add an opt-in, read-only startup telemetry probe per inverter. It requests a full live data block immediately after connecting and tests a single input register if that read fails.
-- Leave the telemetry timestamp unchanged for unrecognized and single-register diagnostic replies.
+- Advance the telemetry timestamp when the bridge recognizes a telemetry frame.
 
 # v0.14.2-eg4-18kpv - 29th October 2026
 

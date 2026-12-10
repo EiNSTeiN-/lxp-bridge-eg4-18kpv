@@ -1,7 +1,7 @@
 # v0.14.3-eg4-18kpv
 
 - Add an optional read-only telemetry probe immediately after connecting.
-- Keep single-register diagnostic replies from refreshing telemetry age.
+- Advance the telemetry timestamp when the bridge recognizes a telemetry frame.
 
 # v0.14.2-eg4-18kpv
 
